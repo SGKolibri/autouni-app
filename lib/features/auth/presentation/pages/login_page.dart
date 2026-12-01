@@ -6,6 +6,7 @@ import '../../../../core/biometrics/biometric_authenticator.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/session_guard.dart';
 import '../../../../shared/design_system/design_system.dart';
+import '../../domain/models/login_organization.dart';
 import '../../domain/validators/credential_validators.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/biometric_login_controller.dart';
@@ -27,6 +28,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _password = TextEditingController();
   bool _obscure = true;
 
+  /// Preenchido quando o mesmo e-mail e senha valem em mais de uma
+  /// organização: o usuário escolhe em qual entrar e o login é refeito.
+  List<LoginOrganization>? _organizations;
+  String? _organization;
+
   @override
   void dispose() {
     _email.dispose();
@@ -39,7 +45,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     await ref
         .read(authControllerProvider.notifier)
-        .login(email: _email.text, password: _password.text);
+        .login(
+          email: _email.text,
+          password: _password.text,
+          organization: _organizations == null ? null : _organization,
+        );
+  }
+
+  /// Outro e-mail pode ter outras organizações (ou nenhuma ambiguidade).
+  void _onEmailChanged(String _) {
+    if (_organizations != null) {
+      setState(() {
+        _organizations = null;
+        _organization = null;
+      });
+    }
   }
 
   Future<void> _loginWithBiometrics() async {
@@ -70,7 +90,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final sessionExpired = ref.watch(sessionExpiredNoticeProvider);
     final biometricAvailable =
         ref.watch(biometricLoginAvailableProvider).value ?? false;
-    final error = auth.hasError ? _messageFor(auth.error) : null;
+    ref.listen(authControllerProvider, (_, next) {
+      final choice = next.error;
+      if (choice is OrganizationChoiceRequiredException) {
+        setState(() {
+          _organizations = choice.organizations;
+          _organization = null;
+        });
+      }
+    });
+    final error =
+        auth.hasError && auth.error is! OrganizationChoiceRequiredException
+        ? _messageFor(auth.error)
+        : null;
+    final organizations = _organizations;
 
     return Scaffold(
       body: SafeArea(
@@ -116,6 +149,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         AppBanner(tone: AppTone.danger, message: error),
                         const SizedBox(height: AppSpacing.lg),
                       ],
+                      if (organizations != null && error == null) ...[
+                        const AppBanner(
+                          tone: AppTone.info,
+                          message:
+                              'Este e-mail tem acesso a mais de uma '
+                              'organização. Escolha em qual entrar.',
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
                       TextFormField(
                         key: const Key('login-email'),
                         controller: _email,
@@ -128,6 +170,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           prefixIcon: Icon(Icons.mail_outline),
                         ),
                         validator: validateEmail,
+                        onChanged: _onEmailChanged,
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       TextFormField(
@@ -156,6 +199,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ),
                         validator: validatePassword,
                       ),
+                      if (organizations != null) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        DropdownButtonFormField<String>(
+                          key: const Key('login-organization'),
+                          initialValue: _organization,
+                          decoration: const InputDecoration(
+                            labelText: 'Organização',
+                            prefixIcon: Icon(Icons.apartment_outlined),
+                          ),
+                          items: [
+                            for (final org in organizations)
+                              DropdownMenuItem(
+                                value: org.slug,
+                                child: Text(org.name),
+                              ),
+                          ],
+                          onChanged: loading
+                              ? null
+                              : (value) =>
+                                    setState(() => _organization = value),
+                          validator: (value) =>
+                              value == null ? 'Escolha a organização' : null,
+                        ),
+                      ],
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(

@@ -7,7 +7,15 @@ import '../models/user.dart';
 abstract interface class AuthRepository {
   /// Autentica com e-mail e senha, guarda os tokens da sessão e devolve o
   /// usuário autenticado.
-  Future<User> login({required String email, required String password});
+  ///
+  /// [organization] é o slug da organização. Só é preciso quando o mesmo
+  /// e-mail e senha valem em mais de uma: nesse caso, sem ele, o login falha
+  /// com `OrganizationChoiceRequiredException` listando as opções.
+  Future<User> login({
+    required String email,
+    required String password,
+    String? organization,
+  });
 
   /// Recupera o usuário da sessão guardada no dispositivo, sem ir à rede.
   /// Devolve `null` (e descarta os tokens) se não houver sessão aproveitável.

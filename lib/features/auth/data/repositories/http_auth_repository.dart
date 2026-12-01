@@ -4,6 +4,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/auth_token_store.dart';
 import '../../../../core/network/interceptors/auth_interceptor.dart';
 import '../../domain/models/auth_tokens.dart';
+import '../../domain/models/login_organization.dart';
 import '../../domain/models/user.dart';
 import '../../../../shared/models/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -31,11 +32,24 @@ class HttpAuthRepository implements AuthRepository {
   final DateTime Function() _now;
 
   @override
-  Future<User> login({required String email, required String password}) async {
-    final response = await _publicPost(
-      loginPath,
-      data: {'email': email.trim(), 'password': password},
-    );
+  Future<User> login({
+    required String email,
+    required String password,
+    String? organization,
+  }) async {
+    final Response<dynamic> response;
+    try {
+      response = await _publicPost(
+        loginPath,
+        data: {
+          'email': email.trim(),
+          'password': password,
+          'organization': ?organization,
+        },
+      );
+    } on BadRequestException catch (error) {
+      throw OrganizationChoiceRequiredException.fromError(error.cause) ?? error;
+    }
 
     final (user, tokens) = _parse(response);
     await _tokenStore.saveTokens(

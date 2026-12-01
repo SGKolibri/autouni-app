@@ -6,6 +6,7 @@ import 'package:autouni_app/core/network/api_exception.dart';
 import 'package:autouni_app/core/session/session_events.dart';
 import 'package:autouni_app/features/auth/data/auth_data_providers.dart';
 import 'package:autouni_app/features/auth/data/biometrics/biometric_login_settings.dart';
+import 'package:autouni_app/features/auth/domain/models/login_organization.dart';
 import 'package:autouni_app/features/auth/domain/models/user.dart';
 import 'package:autouni_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:autouni_app/features/auth/presentation/controllers/auth_controller.dart';
@@ -85,6 +86,84 @@ void main() {
         password: any(named: 'password'),
       ),
     );
+  });
+
+  testWidgets(
+    'e-mail em duas organizações: pede a escolha e refaz o login com o slug',
+    (tester) async {
+      when(
+        () => repository.login(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+          organization: any(named: 'organization'),
+        ),
+      ).thenAnswer((invocation) async {
+        if (invocation.namedArguments[#organization] == null) {
+          throw const OrganizationChoiceRequiredException([
+            LoginOrganization(slug: 'default', name: 'Organização padrão'),
+            LoginOrganization(slug: 'casa-teste', name: 'Casa de Teste IR'),
+          ]);
+        }
+        return _user;
+      });
+      final container = await pumpLogin(tester);
+
+      await fillAndSubmit(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('mais de uma organização'), findsOneWidget);
+      expect(find.byKey(const Key('login-organization')), findsOneWidget);
+      expect(container.read(authControllerProvider).value, isNull);
+
+      // Sem escolher, o formulário não envia.
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Escolha a organização'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('login-organization')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Casa de Teste IR').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => repository.login(
+          email: 'ana@uni.br',
+          password: 'secret123',
+          organization: 'casa-teste',
+        ),
+      ).called(1);
+      expect(container.read(authControllerProvider).value, _user);
+    },
+  );
+
+  testWidgets('trocar o e-mail descarta a escolha de organização', (
+    tester,
+  ) async {
+    when(
+      () => repository.login(
+        email: any(named: 'email'),
+        password: any(named: 'password'),
+        organization: any(named: 'organization'),
+      ),
+    ).thenThrow(
+      const OrganizationChoiceRequiredException([
+        LoginOrganization(slug: 'a', name: 'A'),
+        LoginOrganization(slug: 'b', name: 'B'),
+      ]),
+    );
+    await pumpLogin(tester);
+    await fillAndSubmit(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('login-organization')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('login-email')),
+      'outra@uni.br',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('login-organization')), findsNothing);
   });
 
   testWidgets('entra com as credenciais digitadas', (tester) async {

@@ -5,6 +5,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/interceptors/auth_interceptor.dart';
 import '../../../../core/network/network_providers.dart';
+import '../../domain/models/login_organization.dart';
 import '../../domain/models/user.dart';
 
 /// A senha atual informada não confere.
@@ -71,6 +72,12 @@ class HttpProfileRepository implements ProfileRepository {
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) {
         throw const WrongCurrentPasswordException();
+      }
+      // E-mail em mais de uma organização: o backend só lista as
+      // organizações em que a senha confere, então a senha atual está certa.
+      if (OrganizationChoiceRequiredException.fromError(error) != null) {
+        await _dio.putJson('/users/$userId', data: {'password': newPassword});
+        return;
       }
       final translated = error.error;
       throw translated is ApiException

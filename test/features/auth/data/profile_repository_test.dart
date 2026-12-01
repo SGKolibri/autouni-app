@@ -81,6 +81,35 @@ void main() {
       expect(put.data, {'password': 'novaSenha1'});
     });
 
+    test(
+      'e-mail em mais de uma organização: a senha confere e grava a nova',
+      () async {
+        // O backend só lista as organizações em que a senha confere.
+        responses['POST /auth/login'] = FakeResponse(
+          400,
+          body: {
+            'message': 'Informe a organização para entrar',
+            'organizations': [
+              {'slug': 'default', 'name': 'Organização padrão'},
+              {'slug': 'casa-teste', 'name': 'Casa de Teste IR'},
+            ],
+          },
+        );
+        responses['PUT /users/u1'] = FakeResponse(200, body: _userJson);
+
+        await repository.changePassword(
+          userId: 'u1',
+          email: 'ana@uni.br',
+          currentPassword: 'secret123',
+          newPassword: 'novaSenha1',
+        );
+
+        final put = adapter.requests.singleWhere((r) => r.method == 'PUT');
+        expect(put.path, '/users/u1');
+        expect(put.data, {'password': 'novaSenha1'});
+      },
+    );
+
     test('senha atual errada não grava nada', () async {
       responses['POST /auth/login'] = FakeResponse(
         401,

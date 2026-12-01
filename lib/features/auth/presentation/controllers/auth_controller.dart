@@ -44,7 +44,14 @@ class AuthController extends AsyncNotifier<User?> {
 
   /// Autentica com e-mail e senha. Chamadas feitas enquanto outra tentativa
   /// está em andamento são ignoradas (ex.: toque duplo no botão "Entrar").
-  Future<void> login({required String email, required String password}) async {
+  ///
+  /// [organization] (slug) só é preciso depois de uma
+  /// `OrganizationChoiceRequiredException`.
+  Future<void> login({
+    required String email,
+    required String password,
+    String? organization,
+  }) async {
     if (_loginInFlight) return;
     _loginInFlight = true;
     try {
@@ -58,7 +65,11 @@ class AuthController extends AsyncNotifier<User?> {
       final result = await AsyncValue.guard<User?>(
         () => ref
             .read(authRepositoryProvider)
-            .login(email: email, password: password),
+            .login(
+              email: email,
+              password: password,
+              organization: organization,
+            ),
       );
       if (!ref.mounted) return;
       if (result.hasValue) {

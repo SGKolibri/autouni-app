@@ -143,6 +143,10 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    // scrollUntilVisible para quando o item mal aparece na borda; o centro
+    // (onde o tap acontece) pode ficar sob a barra de navegação.
+    await tester.ensureVisible(find.byKey(const Key('settings-logout')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings-logout')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Sair'));
